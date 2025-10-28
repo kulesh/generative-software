@@ -107,11 +107,12 @@ def load_prompt_text(step_id: str, step: dict) -> str:
     return prompt_text.strip() + "\n\nRespond only with valid Python code. Do not include markdown, backticks, or explanations."
 
 
-def get_dependencies(flow: list[dict], step_id: str) -> list[str]:
+def build_dependency_map(flow: list[dict]) -> dict[str, list[str]]:
+    """Build a dictionary mapping step_id to its dependencies for O(1) lookup."""
+    dependency_map = {}
     for node in flow:
-        if node['id'] == step_id:
-            return node.get('after', [])
-    return []
+        dependency_map[node['id']] = node.get('after', [])
+    return dependency_map
 
 
 @app.command()
@@ -223,12 +224,14 @@ def run(
     output_dir.mkdir(parents=True, exist_ok=True)
     logs_dir.mkdir(parents=True, exist_ok=True)
 
+    dependency_map = build_dependency_map(flow)
+
     for step_id in order:
         step = prompts[step_id]
         console.rule(f"[bold blue]Step: {step_id} — {step.get('title', '')}[/bold blue]")
 
         base_prompt = load_prompt_text(step_id, step)
-        prior_ids = get_dependencies(flow, step_id)
+        prior_ids = dependency_map.get(step_id, [])
 
         if integration_mode == "inline":
             injected_code = []
